@@ -42,6 +42,8 @@
   let pendingAnchor = null;
   let dragKey = null;
   let lastDeleted = null;
+  // The report file on disk (set by Open or Save as), and whether the editor has changes it doesn't.
+  const files = { current: null, dialogs: true, dirty: false, busy: false };
 
   // ================================================================ DOM helpers
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -77,12 +79,19 @@
     el.style.height = Math.max(el.scrollHeight + 2, 40) + "px";
   }
 
+  // toast(message, { error, detail, action: {label, run}, actions: [...], sticky, spinner }) -> close()
   function toast(message, opts = {}) {
-    const box = h("div", { class: "toast" + (opts.error ? " error" : ""), role: opts.error ? "alert" : "status" },
-      h("span", {}, message),
-      opts.action && h("button", { onclick: () => { opts.action.run(); box.remove(); } }, opts.action.label));
+    const actions = [...(opts.actions || []), ...(opts.action ? [opts.action] : [])];
+    const close = () => box.remove();
+    const box = h("div", { class: "toast" + (opts.error ? " error" : "") + (opts.sticky ? " sticky" : ""), role: opts.error ? "alert" : "status" },
+      opts.spinner && h("span", { class: "spinner" }),
+      h("div", { class: "t-body" }, h("span", {}, message), opts.detail && h("span", { class: "t-detail" }, opts.detail)),
+      actions.length > 0 && h("div", { class: "t-actions" },
+        actions.map((a) => h("button", { type: "button", onclick: () => { a.run(); if (!a.keep) close(); } }, a.label))),
+      !opts.sticky && (!!opts.error || actions.length > 0) && h("button", { type: "button", class: "t-close", title: "Dismiss", onclick: close }, icon("x")));
     $("#toasts").append(box);
-    setTimeout(() => box.remove(), opts.error ? 8000 : opts.action ? 7000 : 2800);
+    if (!opts.sticky) setTimeout(close, opts.error ? 9000 : actions.length ? 9000 : 2800);
+    return close;
   }
 
   const today = () => {
@@ -198,6 +207,7 @@
   }
 
   function changed() {
+    if (!files.dirty) { files.dirty = true; renderFileChip(); saveUi(); }
     setSaveState("saving", "Saving…");
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveDraft, 700);
@@ -412,7 +422,7 @@
     const reportChecks = checks.filter((c) => c.bug == null && c.field).length;
     const r = state.report;
     $("#doc-title").textContent = (r.game_title || "Untitled report") + (r.build_version ? ` · ${r.build_version}` : "");
-    document.title = `${r.game_title || "Untitled report"} · Bug Report Generator`;
+    updateTabTitle();
 
     const nav = (view, label, ico, badge) => h("button", {
       class: "nav-item" + (ui.view === view ? " active" : ""), onclick: () => go(view),
@@ -886,7 +896,11 @@
     ui.preview = on;
     document.body.classList.toggle("with-preview", on);
     $("#btn-preview").replaceChildren(icon("eye"), on ? "Hide preview" : "Show preview");
-    try { localStorage.setItem(UI_KEY, JSON.stringify({ preview: on })); } catch (_) { /* ignore */ }
+    saveUi();
+  }
+
+  function saveUi() {
+    try { localStorage.setItem(UI_KEY, JSON.stringify({ preview: ui.preview, dirty: files.dirty })); } catch (_) { /* ignore */ }
   }
 
   // ================================================================ export / file actions
@@ -899,56 +913,228 @@
   function baseName() {
     const r = state.report;
     return [r.game_title || "Bug_Report", r.build_version, r.test_date].filter(Boolean).join("_")
-      .replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/g, "_").replace(/_+/g, "_");
+      .replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/g, "_").replace(/_+/g, "_").replace(/^[_.]+|[_.]+$/g, "") || "Bug_Report";
   }
 
-  function filenameFrom(res, fallback) {
-    const cd = res.headers.get("Content-Disposition") || "";
-    const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-    if (star) { try { return decodeURIComponent(star[1]); } catch (_) { /* fall through */ } }
-    const plain = /filename="([^"]+)"/i.exec(cd);
-    return plain ? plain[1] : fallback;
+  /* Save / Save as / Open.
+     The server shows the operating system's own Save and Open dialogs, so the user picks the folder and
+     the name, and the file is written straight there. When no dialog can be shown (another computer,
+     no desktop session), the browser's own save picker or a normal download takes over. */
+  const KIND = {
+    pdf: { label: "PDF", ext: ".pdf", mime: "application/pdf" },
+    docx: { label: "Word document", ext: ".docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+    json: { label: "Report file", ext: ".json", mime: "application/json" },
+  };
+
+  async function postJson(url, body) {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* not JSON */ }
+    if (!res.ok) throw new Error((data && data.error) || res.statusText || "Request failed");
+    return data;
   }
 
-  async function exportDoc(kind) {
-    const btn = kind === "pdf" ? $("#btn-pdf") : $("#btn-docx");
-    if (btn.disabled) return;
-    const original = [...btn.childNodes];
-    btn.disabled = true;
-    btn.replaceChildren(h("span", { class: "spinner" }), kind === "pdf" ? "Exporting PDF…" : "Exporting…");
-    await saveDraft();
+  function suggestedName(kind) {
+    const stem = files.current ? files.current.name.replace(/\.json$/i, "") : baseName();
+    return stem + KIND[kind].ext;
+  }
+
+  function busyButton(kind) {
+    const btn = kind === "pdf" ? $("#btn-pdf") : kind === "docx" ? $("#btn-docx") : null;
+    const original = btn ? [...btn.childNodes] : [];
+    if (btn) btn.disabled = true;
+    return {
+      text(t) { if (btn) btn.replaceChildren(h("span", { class: "spinner" }), t); },
+      done() { if (btn) { btn.disabled = false; btn.replaceChildren(...original); } },
+    };
+  }
+
+  async function askPath(mode, kind) {
+    if (!files.dialogs) return { status: "unavailable" };
+    let closeHint = null;
+    const timer = setTimeout(() => {
+      closeHint = toast(mode === "save" ? "Choose where to save…" : "Choose a report to open…",
+        { sticky: true, spinner: true, detail: "Can't see the window? It may be behind the browser or on the taskbar." });
+    }, 1200);
     try {
-      const res = await fetch(`/export/${kind}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(serialize()) });
-      if (!res.ok) {
-        let msg = res.statusText;
-        try { msg = (await res.json()).error || msg; } catch (_) { /* not JSON */ }
-        throw new Error(msg);
+      return await postJson("/api/files/pick", { mode, kind, name: suggestedName(kind) });
+    } catch (err) {
+      return { status: "unavailable", reason: err.message };
+    } finally {
+      clearTimeout(timer);
+      if (closeHint) closeHint();
+    }
+  }
+
+  function dialogsUnavailable(reason) {
+    if (!files.dialogs) return;
+    files.dialogs = false;
+    toast("This system can't show a Save dialog, so the browser saves files instead.", { detail: reason || "" });
+  }
+
+  async function exportBlob(kind) {
+    if (kind === "json") return new Blob([JSON.stringify(serialize(), null, 2) + "\n"], { type: KIND.json.mime });
+    const res = await fetch(`/export/${kind}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(serialize()) });
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { msg = (await res.json()).error || msg; } catch (_) { /* not JSON */ }
+      throw new Error(msg);
+    }
+    return res.blob();
+  }
+
+  async function browserSave(kind) {
+    const name = suggestedName(kind);
+    let handle = null;
+    if (window.showSaveFilePicker && window.isSecureContext) {
+      try {
+        handle = await window.showSaveFilePicker({
+          suggestedName: name, id: "bug-report-" + kind,
+          types: [{ description: KIND[kind].label, accept: { [KIND[kind].mime]: [KIND[kind].ext] } }],
+        });
+      } catch (err) {
+        if (err && err.name === "AbortError") return false;
+        handle = null; // picker blocked: use a normal download
       }
-      download(await res.blob(), filenameFrom(res, `${baseName()}.${kind}`));
-      toast(kind === "pdf" ? "PDF downloaded" : "Word document downloaded");
+    }
+    const blob = await exportBlob(kind);
+    if (handle) {
+      const w = await handle.createWritable();
+      await w.write(blob);
+      await w.close();
+      toast(`Saved ${handle.name}`);
+    } else {
+      download(blob, name);
+      toast(`${KIND[kind].label} downloaded`, { detail: `${name} is in your browser's download folder.` });
+    }
+    return true;
+  }
+
+  async function saveFile(kind, opts = {}) {
+    if (files.busy) return false;
+    files.busy = true;
+    const btn = busyButton(kind);
+    try {
+      await saveDraft();
+      let path = null;
+      if (kind === "json" && files.current && !opts.saveAs) {
+        path = files.current.path;
+      } else {
+        btn.text("Choose where to save…");
+        const pick = await askPath("save", kind);
+        if (pick.status === "cancelled") return false;
+        if (pick.status === "busy") { toast(pick.reason, { error: true }); return false; }
+        if (pick.status === "ok") path = pick.path;
+        else dialogsUnavailable(pick.reason);
+      }
+      btn.text(kind === "pdf" ? "Exporting PDF…" : "Exporting…");
+      if (!path) return await browserSave(kind);
+      const res = await postJson("/api/files/save", { kind, path, data: serialize() });
+      afterSave(kind, res.file, opts.quiet);
+      return true;
     } catch (err) {
       toast(err.message, { error: true });
+      return false;
     } finally {
-      btn.disabled = false;
-      btn.replaceChildren(...original);
+      files.busy = false;
+      btn.done();
     }
+  }
+
+  function afterSave(kind, file, quiet) {
+    if (kind === "json") { files.current = file; files.dirty = false; renderFileChip(); saveUi(); }
+    if (quiet) { toast(`Saved to ${file.name}`); return; }
+    const actions = [{ label: "Show in folder", run: () => reveal(file.path) }];
+    if (kind !== "json") actions.unshift({ label: "Open", run: () => reveal(file.path, true) });
+    toast(`Saved ${file.name}`, { detail: file.folder, actions });
+  }
+
+  async function reveal(path, open) {
+    try { await postJson("/api/files/reveal", { path, open: !!open }); }
+    catch (err) { toast(err.message, { error: true }); }
+  }
+
+  function confirmReplace(what) {
+    if (!files.dirty) return true;
+    const where = files.current ? `Changes to ${files.current.name} aren't saved to the file yet.` : "This report isn't saved to a file yet.";
+    return confirm(`${where}\n\n${what} anyway? Press Cancel, then Ctrl+S to save first.`);
+  }
+
+  function detachFile() {
+    files.current = null;
+    renderFileChip();
+    fetch("/api/files/close", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+  }
+
+  function loadReport(data, file) {
+    hydrate(data);
+    changed();
+    go("report");
+    if (file) { files.current = file; files.dirty = false; renderFileChip(); saveUi(); }
+    else detachFile();
+  }
+
+  async function openFile() {
+    if (files.busy) return;
+    if (!confirmReplace("Open another report")) return;
+    if (!files.dialogs) { $("#file-import").click(); return; }
+    files.busy = true;
+    try {
+      const pick = await askPath("open", "json");
+      if (pick.status === "cancelled") return;
+      if (pick.status === "busy") { toast(pick.reason, { error: true }); return; }
+      if (pick.status !== "ok") { dialogsUnavailable(pick.reason); $("#file-import").click(); return; }
+      const res = await postJson("/api/files/open", { path: pick.path });
+      loadReport(res.data, res.file);
+      toast(`Opened ${res.file.name}`, { detail: res.file.folder });
+    } catch (err) {
+      toast("Couldn't open the file: " + err.message, { error: true });
+    } finally {
+      files.busy = false;
+    }
+  }
+
+  function renderFileChip() {
+    const chip = $("#file-chip");
+    const f = files.current;
+    if (chip) {
+      chip.className = "file-chip hide-mobile" + (f ? "" : " none") + (f && files.dirty ? " dirty" : "");
+      chip.replaceChildren(icon("doc"), h("span", { class: "fname" }, f ? f.name : "Not saved to a file"));
+      chip.title = f
+        ? `${f.path}\n${files.dirty ? "Unsaved changes: press Ctrl+S to save them." : "All changes are saved in this file."}\nClick to show it in its folder.`
+        : "Only the automatic draft exists. Click to save the report to a file (Ctrl+S).";
+    }
+    const revealItem = $('#file-menu [data-act="reveal"]');
+    if (revealItem) revealItem.hidden = !f;
+    updateTabTitle();
+  }
+
+  function updateTabTitle() {
+    const f = files.current;
+    const name = f ? f.name : (state && state.report.game_title) || "Untitled report";
+    document.title = (f && files.dirty ? "• " : "") + name + " · Bug Report Generator";
   }
 
   async function fileAction(act) {
     closeMenu();
     if (act === "new") {
-      if (!confirm("Start a new, empty report? The current one is replaced. Save it as .json first if you want to keep it.")) return;
-      newReport(); changed(); go("report");
+      if (!confirmReplace("Start a new report")) return;
+      if (!files.dirty && !confirm("Start a new, empty report?")) return;
+      newReport(); loadReport(serialize());
     } else if (act === "open") {
-      $("#file-import").click();
-    } else if (act === "save-json") {
-      download(new Blob([JSON.stringify(serialize(), null, 2)], { type: "application/json" }), `${baseName()}.json`);
+      openFile();
+    } else if (act === "save") {
+      saveFile("json", { quiet: !!files.current });
+    } else if (act === "save-as") {
+      saveFile("json", { saveAs: true });
+    } else if (act === "export-pdf" || act === "export-docx") {
+      saveFile(act.slice(7));
+    } else if (act === "reveal") {
+      if (files.current) reveal(files.current.path);
     } else if (act === "example") {
-      if (!confirm("Replace the current report with the example?")) return;
-      try {
-        hydrate(await (await fetch("/api/example")).json());
-        changed(); go("report");
-      } catch (err) { toast("Couldn't load the example: " + err.message, { error: true }); }
+      if (!confirmReplace("Load the example")) return;
+      try { loadReport(await (await fetch("/api/example")).json()); }
+      catch (err) { toast("Couldn't load the example: " + err.message, { error: true }); }
     } else if (act === "shortcuts") {
       $("#dlg-shortcuts").showModal();
     }
@@ -961,8 +1147,14 @@
 
   // ================================================================ wiring
   function bindChrome() {
-    $("#btn-pdf").onclick = () => exportDoc("pdf");
-    $("#btn-docx").onclick = () => exportDoc("docx");
+    $("#btn-pdf").onclick = () => saveFile("pdf");
+    $("#btn-docx").onclick = () => saveFile("docx");
+    $("#file-chip").onclick = () => (files.current ? reveal(files.current.path) : saveFile("json"));
+    const mod = isMac ? "⌘" : "Ctrl+";
+    $(".k-save").textContent = mod + "S";
+    $(".k-saveas").textContent = isMac ? "⇧⌘S" : "Ctrl+Shift+S";
+    $(".k-open").textContent = mod + "O";
+    $(".k-pdf").textContent = mod + "P";
     $("#btn-preview").onclick = () => setPreview(!ui.preview);
     $("#btn-print").onclick = () => { const w = $("#preview").contentWindow; w && w.print(); };
     $("#btn-file").onclick = (e) => {
@@ -980,8 +1172,8 @@
       try {
         const data = JSON.parse(await file.text());
         if (!data || typeof data !== "object" || (!data.report && !data.bugs)) throw new Error("this file isn't a bug report");
-        hydrate(data); changed(); go("report");
-        toast(`Opened ${file.name}`);
+        loadReport(data);
+        toast(`Opened ${file.name}`, { detail: "Opened through the browser, so Save will ask where to put it." });
       } catch (err) { toast("Couldn't open the file: " + err.message, { error: true }); }
     };
 
@@ -995,8 +1187,9 @@
 
     document.addEventListener("keydown", (e) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveDraft().then(() => toast("Saved")); }
-      else if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); exportDoc("pdf"); }
+      if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveFile("json", e.shiftKey ? { saveAs: true } : { quiet: !!files.current }); }
+      else if (mod && !e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); openFile(); }
+      else if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); saveFile("pdf"); }
       else if (mod && e.key === ".") { e.preventDefault(); setPreview(!ui.preview); }
       else if (e.altKey && !mod && e.key.toLowerCase() === "n") { e.preventDefault(); addBug(); }
       else if (e.altKey && !mod && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
@@ -1019,7 +1212,14 @@
     let pref = null;
     try { pref = JSON.parse(localStorage.getItem(UI_KEY) || "null"); } catch (_) { /* ignore */ }
     setPreview(pref ? !!pref.preview : true);
+    try {
+      const fs = await (await fetch("/api/files/state")).json();
+      files.current = fs.current;
+      files.dialogs = !!fs.dialogs;
+    } catch (_) { /* older server: downloads only */ files.dialogs = false; }
     await loadInitial();
+    files.dirty = !!(files.current && pref && pref.dirty);
+    renderFileChip();
     renderSidebar();
     renderMain();
     refreshPreview();

@@ -14,7 +14,7 @@
   <div class="mark" aria-hidden="true">BR</div>
   <div class="doc-meta">
     <div class="doc-title" id="doc-title">Untitled report</div>
-    <div class="save-state" id="save-state"><span class="dot"></span><span class="txt">Not saved yet</span></div>
+    <div class="save-state" id="save-state"><span class="dot"></span><span class="txt">Not saved yet</span><button type="button" class="file-chip none hide-mobile" id="file-chip" title="Save the report to a file (Ctrl+S)"></button></div>
   </div>
 
   <div class="tb-actions">
@@ -22,16 +22,23 @@
     <div class="menu" id="file-menu">
       <button class="btn ghost" id="btn-file" aria-haspopup="true" aria-expanded="false">File</button>
       <div class="menu-list" role="menu">
-        <button data-act="new" role="menuitem">New report</button>
-        <button data-act="open" role="menuitem">Open report (.json)…</button>
-        <button data-act="save-json" role="menuitem">Save report as .json</button>
+        <button data-act="new" role="menuitem"><span>New report</span></button>
+        <button data-act="open" role="menuitem"><span>Open report…</span><kbd class="k-open"></kbd></button>
         <hr>
-        <button data-act="example" role="menuitem">Load example report</button>
-        <button data-act="shortcuts" role="menuitem">Keyboard shortcuts</button>
+        <button data-act="save" role="menuitem"><span>Save</span><kbd class="k-save"></kbd></button>
+        <button data-act="save-as" role="menuitem"><span>Save as…</span><kbd class="k-saveas"></kbd></button>
+        <hr>
+        <div class="menu-label">Export</div>
+        <button data-act="export-pdf" role="menuitem"><span>PDF…</span><kbd class="k-pdf"></kbd></button>
+        <button data-act="export-docx" role="menuitem"><span>Word (.docx)…</span></button>
+        <hr>
+        <button data-act="reveal" role="menuitem" hidden><span>Show report in folder</span></button>
+        <button data-act="example" role="menuitem"><span>Load example report</span></button>
+        <button data-act="shortcuts" role="menuitem"><span>Keyboard shortcuts</span></button>
       </div>
     </div>
-    <button class="btn secondary" id="btn-docx" title="Download an editable Word document">Word</button>
-    <button class="btn primary" id="btn-pdf" title="Download a print-ready PDF (Ctrl+P)">Export PDF</button>
+    <button class="btn secondary" id="btn-docx" title="Save as an editable Word document. You choose the folder and name.">Word</button>
+    <button class="btn primary" id="btn-pdf" title="Save a print-ready PDF. You choose the folder and name (Ctrl+P).">Export PDF</button>
   </div>
 </header>
 
@@ -57,8 +64,10 @@
 <dialog id="dlg-shortcuts" class="dialog">
   <h3>Keyboard shortcuts</h3>
   <table class="keys">
-    <tr><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td>Save now</td></tr>
-    <tr><td><kbd>Ctrl</kbd> <kbd>P</kbd></td><td>Export PDF</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td>Save the report (.json)</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd></td><td>Save as… (choose folder and name)</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>O</kbd></td><td>Open a report</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>P</kbd></td><td>Export PDF…</td></tr>
     <tr><td><kbd>Ctrl</kbd> <kbd>.</kbd></td><td>Show / hide preview</td></tr>
     <tr><td><kbd>Alt</kbd> <kbd>N</kbd></td><td>Add a bug</td></tr>
     <tr><td><kbd>Alt</kbd> <kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Previous / next bug</td></tr>

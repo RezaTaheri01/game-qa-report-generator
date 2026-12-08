@@ -27,13 +27,61 @@ from app.model import (
     ALLOWED_EXT, ASSETS_DIR, IMAGE_EXT, REPORTS_DIR, SCHEMA, TEXT_EXT, VIDEO_EXT,
     clean_path, normalize, resolve_local, validate,
 )
+from app import filedialog
 from app.render import render_html
 from exporters.pdf_export import build_pdf
 from exporters.word_export import build_docx
 
 MAX_UPLOAD_MB = 500
 DRAFT_PATH = REPORTS_DIR / "_draft.json"
+PREFS_PATH = REPORTS_DIR / "_prefs.json"
 EXAMPLE_PATH = REPORTS_DIR / "example_report.json"
+_prefs_lock = threading.Lock()
+
+
+# --------------------------------------------------------------------------- prefs (last folders, open file)
+
+def load_prefs() -> dict:
+    try:
+        data = json.loads(PREFS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def update_prefs(**changes) -> dict:
+    with _prefs_lock:
+        prefs = load_prefs()
+        for key, value in changes.items():
+            if key == "last_dir":
+                prefs.setdefault("last_dir", {}).update(value)
+            elif value is None:
+                prefs.pop(key, None)
+            else:
+                prefs[key] = value
+        try:
+            atomic_write_json(PREFS_PATH, prefs)
+        except OSError:
+            pass
+        return prefs
+
+
+def current_file() -> Path | None:
+    value = load_prefs().get("current_file")
+    if value and Path(value).is_file():
+        return Path(value)
+    return None
+
+
+def report_base_dir() -> Path | None:
+    """Folder of the open report file, so relative evidence paths resolve next to it."""
+    f = current_file()
+    return f.parent if f else None
+
+
+def file_info(path: Path) -> dict:
+    return {"path": str(path), "name": path.name, "folder": str(path.parent),
+            "size": path.stat().st_size if path.exists() else 0}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -43,6 +91,15 @@ def safe_name(value: str, fallback: str = "file") -> str:
     cleaned = re.sub(r"[^\w.-]+", "_", value, flags=re.UNICODE)
     cleaned = re.sub(r"_+", "_", cleaned).strip("._")
     return cleaned[:80] or fallback
+
+
+def safe_filename(value: str) -> str:
+    """Suggested name for a Save dialog: any script allowed, characters Windows forbids removed."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", str(value or "")).strip(" ._")
+    name = re.sub(r"\s+", "_", name)
+    if re.match(r"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", name, re.I):
+        name = "_" + name
+    return name[:150]
 
 
 def ascii_name(value: str, fallback: str = "Bug_Report") -> str:
@@ -89,6 +146,43 @@ def atomic_write_json(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
+def write_user_file(path: Path, body: bytes) -> None:
+    """Write next to the target first, then swap it in, so a failed export never leaves half a file."""
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:6]}.tmp")
+    try:
+        tmp.write_bytes(body)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def friendly_os_error(exc: OSError, path: Path) -> str:
+    if isinstance(exc, PermissionError):
+        return (f"Couldn't write {path.name}. It may be open in Word or a PDF viewer, or the folder is read-only. "
+                "Close the file and save again, or pick another folder.")
+    if isinstance(exc, FileNotFoundError):
+        return f"The folder {path.parent} doesn't exist anymore. Pick another folder."
+    if getattr(exc, "errno", None) == 28:
+        return "The disk is full. Free some space or pick another drive."
+    return f"Couldn't save {path.name}: {exc.strerror or exc}"
+
+
+def is_local_request() -> bool:
+    return request.remote_addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
+def same_origin() -> bool:
+    """Block other websites from driving these endpoints through the user's browser."""
+    origin = request.headers.get("Origin")
+    if not origin:
+        return True
+    return urllib.parse.urlparse(origin).netloc == request.host
+
+
 def download(body: bytes, filename: str, mimetype: str) -> Response:
     quoted = urllib.parse.quote(filename)
     disposition = f"attachment; filename=\"{ascii_name(filename)}\"; filename*=UTF-8''{quoted}"
@@ -118,7 +212,7 @@ def create_app() -> Flask:
 
     @app.get("/local-file")
     def local_file():
-        path = resolve_local(request.args.get("path", ""))
+        path = resolve_local(request.args.get("path", ""), report_base_dir())
         if not path or path.suffix.lower() not in ALLOWED_EXT:
             abort(404)
         return send_file(path)
@@ -153,7 +247,8 @@ def create_app() -> Flask:
     @app.post("/api/preview")
     def preview():
         data = request.get_json(silent=True) or {}
-        return jsonify({"html": render_html(data, mode="preview"), "checks": validate(data)})
+        base = report_base_dir()
+        return jsonify({"html": render_html(data, mode="preview", base_dir=base), "checks": validate(data, base_dir=base)})
 
     # ---- attachments ----
     @app.post("/api/upload")
@@ -176,32 +271,125 @@ def create_app() -> Flask:
     def import_path():
         """Copy a file the user typed or pasted as a local path into assets/ (keeps the report portable)."""
         body = request.get_json(silent=True) or {}
-        src = resolve_local(clean_path(body.get("path", "")))
+        src = resolve_local(clean_path(body.get("path", "")), report_base_dir())
         if not src:
             return jsonify({"error": "File not found, or its type isn't supported."}), 404
         return jsonify(store_file(src.name, lambda target: shutil.copy2(src, target), body.get("folder")))
 
-    # ---- exports ----
-    @app.post("/export/docx")
-    def export_docx():
-        data = request.get_json(silent=True) or {}
-        try:
-            body = build_docx(data)
-        except Exception as exc:
-            app.logger.exception("DOCX export failed")
-            return jsonify({"error": f"Word export failed: {exc}"}), 500
-        return download(body, f"{export_basename(data)}.docx",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    # ---- exports as browser downloads (fallback when no Save dialog is available) ----
+    def build(kind: str, data: dict) -> bytes:
+        if kind == "pdf":
+            return build_pdf(data, base_dir=report_base_dir())
+        if kind == "docx":
+            return build_docx(data, base_dir=report_base_dir())
+        return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
-    @app.post("/export/pdf")
-    def export_pdf():
+    LABEL = {"pdf": "PDF", "docx": "Word", "json": "JSON"}
+    MIME = {"pdf": "application/pdf", "json": "application/json",
+            "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+
+    @app.post("/export/<kind>")
+    def export_download(kind):
+        if kind not in MIME:
+            abort(404)
         data = request.get_json(silent=True) or {}
         try:
-            body = build_pdf(data)
+            body = build(kind, data)
         except Exception as exc:
-            app.logger.exception("PDF export failed")
-            return jsonify({"error": f"PDF export failed: {exc}"}), 500
-        return download(body, f"{export_basename(data)}.pdf", "application/pdf")
+            app.logger.exception("%s export failed", kind)
+            return jsonify({"error": f"{LABEL[kind]} export failed: {exc}"}), 500
+        return download(body, f"{export_basename(data)}.{kind}", MIME[kind])
+
+    # ---- Save As / Open on this computer, with the operating system's own dialogs ----
+    @app.before_request
+    def guard_file_api():
+        if request.path.startswith("/api/files/") and not same_origin():
+            return jsonify({"error": "Cross-site request blocked."}), 403
+
+    @app.get("/api/files/state")
+    def files_state():
+        f = current_file()
+        return jsonify({"current": file_info(f) if f else None, "dialogs": is_local_request(),
+                        "last_dir": load_prefs().get("last_dir", {})})
+
+    @app.post("/api/files/pick")
+    def files_pick():
+        body = request.get_json(silent=True) or {}
+        mode = "open" if body.get("mode") == "open" else "save"
+        kind = body.get("kind") if body.get("kind") in filedialog.KINDS else "json"
+        if not is_local_request():
+            return jsonify({"status": "unavailable", "reason": "Dialogs open on the computer running the server only."})
+        prefs = load_prefs()
+        f = current_file()
+        start = prefs.get("last_dir", {}).get(kind) or (str(f.parent) if f else "") or prefs.get("last_dir", {}).get("json", "")
+        result = filedialog.ask(mode, kind, safe_filename(body.get("name", "")), start)
+        if result.get("status") == "ok" and mode == "save":
+            result["path"] = str(filedialog.fix_extension(result["path"], kind))
+        return jsonify(result)
+
+    @app.post("/api/files/save")
+    def files_save():
+        if not is_local_request():
+            return jsonify({"error": "Saving to a folder works on the computer running the server only."}), 403
+        body = request.get_json(silent=True) or {}
+        kind, raw_path, data = body.get("kind"), str(body.get("path") or "").strip(), body.get("data")
+        if kind not in filedialog.KINDS or not raw_path or not isinstance(data, dict):
+            return jsonify({"error": "Missing file type, path or report."}), 400
+        path = filedialog.fix_extension(clean_path(raw_path), kind)
+        if not path.is_absolute():
+            return jsonify({"error": "Choose a full path, for example C:\\Reports\\bug_report.pdf."}), 400
+        if not path.parent.is_dir():
+            return jsonify({"error": f"The folder {path.parent} doesn't exist. Pick another folder."}), 400
+        try:
+            payload = build(kind, data)
+        except Exception as exc:
+            app.logger.exception("%s export failed", kind)
+            return jsonify({"error": f"{LABEL[kind]} export failed: {exc}"}), 500
+        try:
+            write_user_file(path, payload)
+        except OSError as exc:
+            return jsonify({"error": friendly_os_error(exc, path)}), 500
+        changes = {"last_dir": {kind: str(path.parent)}}
+        if kind == "json":
+            changes["current_file"] = str(path)
+        update_prefs(**changes)
+        return jsonify({"ok": True, "file": file_info(path)})
+
+    @app.post("/api/files/open")
+    def files_open():
+        if not is_local_request():
+            return jsonify({"error": "Opening by path works on the computer running the server only."}), 403
+        body = request.get_json(silent=True) or {}
+        path = Path(clean_path(str(body.get("path") or ""))).expanduser()
+        if not path.is_file():
+            return jsonify({"error": f"File not found: {path}"}), 404
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return jsonify({"error": f"{path.name} isn't a readable report: {exc}"}), 400
+        if not isinstance(data, dict) or not ("report" in data or "bugs" in data):
+            return jsonify({"error": f"{path.name} isn't a bug report file."}), 400
+        update_prefs(current_file=str(path.resolve()), last_dir={"json": str(path.resolve().parent)})
+        return jsonify({"data": data, "file": file_info(path.resolve())})
+
+    @app.post("/api/files/close")
+    def files_close():
+        update_prefs(current_file=None)
+        return jsonify({"ok": True})
+
+    @app.post("/api/files/reveal")
+    def files_reveal():
+        if not is_local_request():
+            return jsonify({"error": "Not available from another computer."}), 403
+        body = request.get_json(silent=True) or {}
+        path = Path(str(body.get("path") or ""))
+        if not path.is_file() or path.suffix.lower() not in (".pdf", ".docx", ".json"):
+            return jsonify({"error": "That file isn't there anymore."}), 404
+        try:
+            filedialog.reveal(str(path), select=not body.get("open"))
+        except OSError as exc:
+            return jsonify({"error": f"Couldn't open it: {exc}"}), 500
+        return jsonify({"ok": True})
 
     return app
 

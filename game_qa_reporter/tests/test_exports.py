@@ -352,5 +352,127 @@ class EditorApi(unittest.TestCase):
         self.assertTrue(res.data.startswith(b"%PDF"))
 
 
+class SaveAsSystem(unittest.TestCase):
+    """Save / Save as / Open with a chosen folder and name."""
+
+    def setUp(self):
+        import main
+
+        self.main = main
+        self.tmp = Path(tempfile.mkdtemp(prefix="bugreport_saveas_"))
+        self.folder = self.tmp / "گزارش ها" / "QA Reports"  # non-ASCII folder with spaces
+        self.folder.mkdir(parents=True)
+        self._prefs = main.PREFS_PATH
+        main.PREFS_PATH = self.tmp / "_prefs.json"
+        self.client = main.create_app().test_client()
+
+    def tearDown(self):
+        self.main.PREFS_PATH = self._prefs
+        os.environ.pop("BUGREPORT_DIALOG_STUB", None)
+        os.environ.pop("BUGREPORT_DIALOG_STUB_OPEN", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def save(self, kind, path, data=None):
+        return self.client.post("/api/files/save", json={"kind": kind, "path": str(path), "data": data or one_bug()})
+
+    def test_save_all_three_kinds_to_chosen_folder(self):
+        for kind, magic in (("pdf", b"%PDF"), ("docx", b"PK"), ("json", b"{")):
+            res = self.save(kind, self.folder / f"Starfall build 12.{kind}")
+            self.assertEqual(res.status_code, 200, res.get_data(as_text=True))
+            out = Path(res.get_json()["file"]["path"])
+            self.assertEqual(out.parent, self.folder)
+            self.assertTrue(out.read_bytes().startswith(magic), kind)
+        self.assertEqual(list(self.folder.glob("*.tmp")), [], "no temp files left behind")
+        state = self.client.get("/api/files/state").get_json()
+        self.assertEqual(Path(state["current"]["path"]).name, "Starfall build 12.json")
+        self.assertEqual(Path(state["last_dir"]["pdf"]), self.folder)
+
+    def test_missing_extension_is_added_and_overwrite_works(self):
+        first = self.save("pdf", self.folder / "report").get_json()["file"]
+        self.assertTrue(first["name"].endswith(".pdf"))
+        again = self.save("pdf", self.folder / "report.PDF.txt")
+        self.assertEqual(again.status_code, 200)
+        self.assertTrue(again.get_json()["file"]["name"].endswith(".txt.pdf"))
+        self.assertEqual(self.save("pdf", self.folder / "report.pdf").status_code, 200)
+
+    def test_bad_targets_are_refused_with_clear_messages(self):
+        res = self.save("pdf", self.tmp / "no_such_folder" / "x.pdf")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("doesn't exist", res.get_json()["error"])
+        self.assertEqual(self.save("pdf", "relative/x.pdf").status_code, 400)
+        self.assertEqual(self.client.post("/api/files/save", json={"kind": "exe", "path": str(self.folder / "x")}).status_code, 400)
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "needs a non-root POSIX user")
+    def test_read_only_folder_gives_friendly_error(self):
+        locked = self.tmp / "locked"
+        locked.mkdir()
+        locked.chmod(0o500)
+        try:
+            res = self.save("docx", locked / "x.docx")
+            self.assertEqual(res.status_code, 500)
+            self.assertIn("open in Word", res.get_json()["error"])
+        finally:
+            locked.chmod(0o700)
+
+    def test_pick_uses_dialog_and_fixes_extension(self):
+        os.environ["BUGREPORT_DIALOG_STUB"] = str(self.folder)
+        res = self.client.post("/api/files/pick", json={"mode": "save", "kind": "docx", "name": 'Bad:name?<x>'}).get_json()
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(Path(res["path"]).parent, self.folder)
+        self.assertTrue(res["path"].endswith(".docx"))
+        self.assertNotRegex(Path(res["path"]).name, r'[:?<>]')
+
+    def test_open_report_elsewhere_resolves_its_images(self):
+        elsewhere = self.tmp / "shared" / "bugs"
+        (elsewhere / "shots").mkdir(parents=True)
+        Image.new("RGB", (80, 60), "red").save(elsewhere / "shots" / "crash.png")
+        data = one_bug()
+        data["bugs"][0]["evidence"] = [{"type": "image", "path": "shots/crash.png", "caption": "Crash"}]
+        report = elsewhere / "harbor.json"
+        report.write_text(json.dumps(data), encoding="utf-8")
+
+        os.environ["BUGREPORT_DIALOG_STUB"] = str(self.folder)
+        os.environ["BUGREPORT_DIALOG_STUB_OPEN"] = str(report)
+        pick = self.client.post("/api/files/pick", json={"mode": "open", "kind": "json"}).get_json()
+        opened = self.client.post("/api/files/open", json={"path": pick["path"]}).get_json()
+        self.assertEqual(opened["file"]["name"], "harbor.json")
+        checks = self.client.post("/api/preview", json=opened["data"]).get_json()["checks"]
+        self.assertFalse([c for c in checks if "not found" in c["message"]], checks)
+        pdf = self.save("pdf", self.folder / "harbor.pdf", opened["data"])
+        self.assertEqual(pdf.status_code, 200)
+        if HAS_PDFIMAGES:
+            listing = subprocess.run(["pdfimages", "-list", str(self.folder / "harbor.pdf")], capture_output=True, text=True).stdout
+            self.assertGreaterEqual(len(listing.strip().splitlines()) - 2, 1)
+
+        self.client.post("/api/files/close")
+        self.assertIsNone(self.client.get("/api/files/state").get_json()["current"])
+
+    def test_open_refuses_non_reports(self):
+        junk = self.tmp / "package.json"
+        junk.write_text('{"name": "x"}', encoding="utf-8")
+        self.assertEqual(self.client.post("/api/files/open", json={"path": str(junk)}).status_code, 400)
+        self.assertEqual(self.client.post("/api/files/open", json={"path": str(self.tmp / "nope.json")}).status_code, 404)
+
+    def test_remote_and_cross_site_requests_blocked(self):
+        remote = {"REMOTE_ADDR": "192.168.1.50"}
+        res = self.client.post("/api/files/save", json={"kind": "pdf", "path": str(self.folder / "x.pdf"), "data": {}}, environ_base=remote)
+        self.assertEqual(res.status_code, 403)
+        pick = self.client.post("/api/files/pick", json={"mode": "save", "kind": "pdf"}, environ_base=remote).get_json()
+        self.assertEqual(pick["status"], "unavailable")
+        evil = self.client.post("/api/files/save", json={"kind": "pdf", "path": str(self.folder / "x.pdf"), "data": {}},
+                                headers={"Origin": "https://evil.example"})
+        self.assertEqual(evil.status_code, 403)
+        self.assertFalse((self.folder / "x.pdf").exists())
+        self.assertEqual(self.client.post("/export/json", json=one_bug()).status_code, 200)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")),
+                         "only meaningful on a Linux box with no desktop")
+    def test_headless_server_reports_no_dialog(self):
+        from app import filedialog
+
+        res = filedialog.ask("save", "pdf", "x.pdf", str(self.folder))
+        self.assertEqual(res["status"], "unavailable")
+
+
 if __name__ == "__main__":
     unittest.main()
