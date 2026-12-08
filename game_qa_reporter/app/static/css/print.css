@@ -1,0 +1,51 @@
+/* Print / PDF layer for WeasyPrint and Chrome/Edge. Page size and footer label are injected by render.py. */
+@page {
+  size: A4;
+  margin: 20mm 16mm 18mm 16mm;
+
+  @top-left {
+    content: string(running);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+  }
+  @top-right {
+    content: "Bug Report";
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+    font-size: 7.5pt;
+    color: #94a3b8;
+  }
+  @bottom-left {
+    content: "Bug Report";
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+    font-size: 7.5pt;
+    color: #94a3b8;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+  }
+}
+
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+@media print {
+  body { background: #fff; }
+  .mode-preview .page, .page { max-width: none; margin: 0; padding: 0; box-shadow: none; border-radius: 0; background: none; }
+
+  .hero, .info-grid, .stats, .results, .result, .ev, .steps li, .details, .facts, .bug-head { break-inside: avoid; }
+  h2, .sec-title, .bug-head, .facts { break-after: avoid; }
+  .findings:not(.single) .findings-title { break-before: page; }
+  .evidence-sec { break-inside: avoid; }
+  .bug { margin-bottom: 16px; }
+
+  /* A screenshot must always fit on one page */
+  .ev-image img { max-height: 140mm; }
+  .overview-table thead { display: table-header-group; }
+  .doc-footer { display: none; }
+}

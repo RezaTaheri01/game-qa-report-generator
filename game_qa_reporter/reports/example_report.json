@@ -1,0 +1,153 @@
+{
+  "schema_version": 3,
+  "report": {
+    "report_id": "QA-2026-041",
+    "game_title": "Starfall Odyssey",
+    "studio": "Nebula Forge Studios",
+    "build_version": "0.9.4-rc2",
+    "branch": "release/0.9 (CL 48213)",
+    "platform": "PC (Steam)",
+    "os": "Windows 11 23H2",
+    "hardware": "RTX 3060 12 GB, 16 GB RAM, NVMe SSD",
+    "tester": "Reza Taheri",
+    "test_date": "2026-12-07",
+    "test_type": "Regression",
+    "summary": "Regression pass on the release candidate, focused on Harbor levels, the pause menu and the new inventory screen. One crash blocks the Harbor Dock path. The remaining issues are visual or UI. The game, studio and screenshots in this example are fictional."
+  },
+  "settings": {
+    "paper": "A4",
+    "theme": "navy",
+    "page_break_per_bug": false,
+    "confidential": "Confidential",
+    "logo": "assets/branding/sample_logo.png"
+  },
+  "bugs": [
+    {
+      "id": "BUG-001",
+      "title": "Crash to desktop when entering Harbor Dock after fast travel",
+      "severity": "Critical",
+      "priority": "Urgent",
+      "category": "Crash / Freeze",
+      "area": "Level streaming / Harbor Dock",
+      "reproducibility": "Often (7/10)",
+      "description": "The game crashes with an access violation in the texture streamer when the player fast travels into Harbor Dock while the streaming pool is nearly full.",
+      "preconditions": "Save 'Chapter3_Harbor_Start' loaded. High texture preset, 1440p.",
+      "environment": "Driver 566.14, installed on NVMe, no mods.",
+      "steps": [
+        "Load the save 'Chapter3_Harbor_Start'.",
+        "Open the map and fast travel to 'Harbor Dock' within 30 seconds of loading.",
+        "Wait for the loading screen to finish.",
+        "Observe the game close without an error dialog."
+      ],
+      "expected": "The Harbor Dock level loads and the player spawns at the dock gate.",
+      "actual": "The game crashes to desktop on the last loading frame. A crash dump is written.",
+      "workaround": "Set Texture Quality to Medium, or wait a minute before fast travelling.",
+      "evidence": [
+        {
+          "type": "log",
+          "caption": "Excerpt from Player.log",
+          "path": "assets/logs/sample_crash.log",
+          "text": "[2026-12-07 21:14:06] ERROR Failed to allocate 256 MB texture atlas 'Harbor_Props_Atlas'\n[2026-12-07 21:14:06] FATAL Unhandled exception: EXCEPTION_ACCESS_VIOLATION reading 0x0000000000000018\n    at TextureStreamer::Evict(Texture*) (TextureStreamer.cpp:412)\n    at RenderThread::Tick(float) (RenderThread.cpp:188)"
+        },
+        {
+          "type": "video",
+          "caption": "Repro capture (42 s)",
+          "path": "assets/videos/harbor_crash_repro.mp4"
+        }
+      ],
+      "notes": "Medium textures survived 10 out of 10 attempts. Worth checking the streaming pool budget.",
+      "regression": "Yes",
+      "last_good_build": "0.9.3"
+    },
+    {
+      "id": "BUG-002",
+      "title": "Missing texture on crates in Harbor Level 3",
+      "severity": "Medium",
+      "priority": "Normal",
+      "category": "Graphics / Visual",
+      "area": "Harbor Level 3, east pier",
+      "reproducibility": "Always (10/10)",
+      "description": "Cargo crates near the second crane render with the pink placeholder texture.",
+      "preconditions": "",
+      "environment": "",
+      "steps": [
+        "Start a new game and play to Level 3, Harbor.",
+        "Walk to the second crane on the east pier.",
+        "Look at the stacked cargo crates."
+      ],
+      "expected": "Crates use the weathered wood material.",
+      "actual": "Crates show the missing-texture placeholder. The shadow is still correct.",
+      "workaround": "",
+      "evidence": [
+        {
+          "type": "image",
+          "caption": "Crates at the east pier",
+          "path": "assets/screenshots/sample_missing_texture.png"
+        }
+      ],
+      "notes": "",
+      "regression": "",
+      "last_good_build": ""
+    },
+    {
+      "id": "BUG-003",
+      "title": "Master volume slider allows values above 100%",
+      "severity": "Low",
+      "priority": "Low",
+      "category": "UI / UX",
+      "area": "Pause menu / Settings / Audio",
+      "reproducibility": "Always (10/10)",
+      "description": "Dragging the master volume slider past the right edge sets it to 120% and distorts music.",
+      "preconditions": "",
+      "environment": "",
+      "steps": [
+        "Open the pause menu and go to Settings, Audio.",
+        "Drag the Master Volume handle fully to the right and keep dragging."
+      ],
+      "expected": "The slider stops at 100%.",
+      "actual": "The slider shows 120% and the music clips.",
+      "workaround": "Click the Reset button to restore the default volume.",
+      "evidence": [
+        {
+          "type": "image",
+          "caption": "Slider at 120%",
+          "path": "assets/screenshots/sample_audio_menu.png"
+        }
+      ],
+      "notes": "",
+      "regression": "No",
+      "last_good_build": ""
+    },
+    {
+      "id": "BUG-004",
+      "title": "Inventory counter shows 99 / 40 slots after picking up stackable ammo",
+      "severity": "High",
+      "priority": "High",
+      "category": "Gameplay",
+      "area": "Inventory",
+      "reproducibility": "Sometimes (3/10)",
+      "description": "Picking up ammo while the inventory is full pushes the used-slot counter past capacity and blocks further pickups until the game is restarted.",
+      "preconditions": "Xbox controller connected. Inventory filled to 40 / 40 slots.",
+      "environment": "",
+      "steps": [
+        "Fill all 40 inventory slots.",
+        "Pick up three ammo boxes in a row without opening the inventory.",
+        "Open the inventory and read the slot counter.",
+        "Try to pick up any item."
+      ],
+      "expected": "Ammo is refused with an 'Inventory full' message and the counter stays at 40 / 40.",
+      "actual": "The counter reads 99 / 40 and every later pickup is refused, even after dropping items.",
+      "workaround": "Restart the game. The counter resets on load.",
+      "evidence": [
+        {
+          "type": "image",
+          "caption": "Portrait capture of the inventory header",
+          "path": "assets/screenshots/sample_inventory_tall.webp"
+        }
+      ],
+      "notes": "",
+      "regression": "",
+      "last_good_build": ""
+    }
+  ]
+}

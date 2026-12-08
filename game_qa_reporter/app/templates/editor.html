@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bug Report Generator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1f3a'/%3E%3Cpath d='M9 22V10h6.5a3.5 3.5 0 0 1 0 7H9m6.5 0L21 22' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/editor.css">
+</head>
+<body class="with-preview">
+
+<header class="topbar">
+  <button class="icon-btn only-mobile" id="btn-sidebar" title="Bugs and sections" aria-label="Open navigation"></button>
+  <div class="mark" aria-hidden="true">BR</div>
+  <div class="doc-meta">
+    <div class="doc-title" id="doc-title">Untitled report</div>
+    <div class="save-state" id="save-state"><span class="dot"></span><span class="txt">Not saved yet</span></div>
+  </div>
+
+  <div class="tb-actions">
+    <button class="btn ghost hide-mobile" id="btn-preview" title="Show or hide the live preview (Ctrl+.)"></button>
+    <div class="menu" id="file-menu">
+      <button class="btn ghost" id="btn-file" aria-haspopup="true" aria-expanded="false">File</button>
+      <div class="menu-list" role="menu">
+        <button data-act="new" role="menuitem">New report</button>
+        <button data-act="open" role="menuitem">Open report (.json)…</button>
+        <button data-act="save-json" role="menuitem">Save report as .json</button>
+        <hr>
+        <button data-act="example" role="menuitem">Load example report</button>
+        <button data-act="shortcuts" role="menuitem">Keyboard shortcuts</button>
+      </div>
+    </div>
+    <button class="btn secondary" id="btn-docx" title="Download an editable Word document">Word</button>
+    <button class="btn primary" id="btn-pdf" title="Download a print-ready PDF (Ctrl+P)">Export PDF</button>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Report sections"></aside>
+  <main class="main" id="main" tabindex="-1"></main>
+  <section class="preview" id="preview-pane" aria-label="Live preview">
+    <div class="pv-bar">
+      <span class="pv-title">Live preview</span>
+      <span class="pv-hint" id="pv-hint">Updates as you type</span>
+      <button class="btn small ghost" id="btn-print" title="Print the preview">Print</button>
+    </div>
+    <iframe id="preview" title="Report preview"></iframe>
+  </section>
+</div>
+
+<nav class="mobile-tabs only-mobile-preview">
+  <button data-tab="edit" class="active">Edit</button>
+  <button data-tab="preview">Preview</button>
+</nav>
+<div class="scrim" id="scrim"></div>
+
+<dialog id="dlg-shortcuts" class="dialog">
+  <h3>Keyboard shortcuts</h3>
+  <table class="keys">
+    <tr><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td>Save now</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>P</kbd></td><td>Export PDF</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>.</kbd></td><td>Show / hide preview</td></tr>
+    <tr><td><kbd>Alt</kbd> <kbd>N</kbd></td><td>Add a bug</td></tr>
+    <tr><td><kbd>Alt</kbd> <kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Previous / next bug</td></tr>
+    <tr><td><kbd>Enter</kbd> in a step</td><td>Add the next step</td></tr>
+    <tr><td><kbd>Shift</kbd> <kbd>Enter</kbd> in a step</td><td>New line inside the step</td></tr>
+    <tr><td><kbd>Ctrl</kbd> <kbd>V</kbd> on a bug</td><td>Attach a screenshot from the clipboard</td></tr>
+  </table>
+  <p class="muted">On a Mac, use <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.</p>
+  <form method="dialog"><button class="btn primary">Done</button></form>
+</dialog>
+
+<dialog id="dlg-image" class="dialog lightbox">
+  <img id="lightbox-img" alt="">
+  <form method="dialog"><button class="btn ghost">Close</button></form>
+</dialog>
+
+<input type="file" id="file-import" accept="application/json,.json" hidden>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="/static/js/editor.js"></script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ report.game_title or "Game" }} - QA/Bug Report</title>
+  <style>
+    {{ css|safe }}
+  </style>
+</head>
+{% from "bug_block.html" import bug_block %}
+<body class="mode-{{ mode }}">
+<span class="running">{{ report.game_title or "QA/Bug Report" }}{% if report.build_version %} &middot; {{ report.build_version }}{% endif %}</span>
+<main class="page">
+
+  <header class="hero">
+    <div class="hero-top">
+      <div class="brand">
+        {% if settings.logo_url %}<img class="logo" src="{{ settings.logo_url }}" alt="">{% endif %}
+        <span class="studio" dir="{{ (report.studio or 'Game QA')|textdir }}">{{ report.studio or "Game QA" }}</span>
+      </div>
+      <div class="hero-tags">
+        {% if settings.confidential %}<span class="conf">{{ settings.confidential }}</span>{% endif %}
+        <span class="doc-kind">QA/Bug Report{% if bugs|length > 1 %} &middot; {{ bugs|length }} issues{% endif %}</span>
+      </div>
+    </div>
+    <h1 dir="{{ (report.game_title or 'Untitled Game')|textdir }}">{{ report.game_title or "Untitled Game" }}</h1>
+    {% set sub = [("Build " ~ report.build_version) if report.build_version else "", report.platform, report.test_date_pretty]|select|list %}
+    {% if sub %}<div class="hero-sub">{{ sub|join("  \u00b7  ") }}</div>{% endif %}
+  </header>
+
+  {% if info %}
+  <section class="info">
+    <h2>Report Information</h2>
+    <dl class="info-grid">
+      {% for label, value in info %}
+      <div class="info-cell"><dt>{{ label }}</dt><dd dir="{{ value|textdir }}">{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+  {% endif %}
+
+  {% if report.summary %}
+  <section class="summary">
+    <h2>Summary</h2>
+    <p class="lead" dir="{{ report.summary|textdir }}">{{ report.summary|nl2br }}</p>
+  </section>
+  {% endif %}
+
+  {% if bugs|length > 1 %}
+  <section class="overview">
+    <h2>Issues at a Glance</h2>
+    <div class="stats">
+      {% for s in severity_counts if s.count %}
+      <div class="stat" style="--c: {{ s.color }}"><span class="num">{{ s.count }}</span><span class="lbl">{{ s.value }}</span></div>
+      {% endfor %}
+    </div>
+    <table class="overview-table">
+      <thead>
+        <tr><th>ID</th><th>Title</th><th>Severity</th><th>Priority</th><th>Category</th></tr>
+      </thead>
+      <tbody>
+        {% for b in bugs %}
+        <tr>
+          <td class="ov-id"><a href="#{{ b.id }}">{{ b.id }}</a></td>
+          <td dir="{{ b.title|textdir }}">{{ b.title }}</td>
+          <td><span class="pill" style="--c: {{ b.color }}">{{ b.severity }}</span></td>
+          <td>{{ b.priority }}</td>
+          <td>{{ b.category or "&ndash;"|safe }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% if bugs %}
+  <section class="findings{% if bugs|length == 1 %} single{% endif %}">
+    <h2 class="findings-title">{{ "Issue Details" if bugs|length > 1 else "Bug Details" }}</h2>
+    {% for b in bugs %}
+    {{ bug_block(b) }}
+    {% endfor %}
+  </section>
+  {% else %}
+  <p class="empty">No bug added to this report yet.</p>
+  {% endif %}
+
+  <footer class="doc-footer">{% if settings.confidential %}{{ settings.confidential }} &middot; {% endif %}Generated {{ generated }}</footer>
+</main>
+</body>
+</html>

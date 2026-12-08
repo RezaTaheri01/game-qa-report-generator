@@ -1,0 +1,104 @@
+{% macro section(title) %}
+<h4 class="sec-title">{{ title }}</h4>
+{% endmacro %}
+
+{% macro text(value) %}<p dir="{{ value|textdir }}">{{ value|nl2br }}</p>{% endmacro %}
+
+{% macro bug_block(bug) %}
+<article class="bug" id="{{ bug.id }}" style="--sev: {{ bug.color }};">
+  <header class="bug-head">
+    <div class="bug-head-row">
+      <span class="bug-id">{{ bug.id }}</span>
+      <span class="pill" style="--c: {{ bug.color }}">{{ bug.severity }}</span>
+    </div>
+    <h3 class="bug-title" dir="{{ bug.title|textdir }}">{{ bug.title }}</h3>
+  </header>
+
+  <div class="facts">
+    <div class="fact"><span class="fact-label">Severity</span><span class="fact-value" style="color: {{ bug.color }}">{{ bug.severity }}</span></div>
+    <div class="fact"><span class="fact-label">Priority</span><span class="fact-value" style="color: {{ bug.priority_color }}">{{ bug.priority }}</span></div>
+    <div class="fact"><span class="fact-label">Category</span><span class="fact-value">{{ bug.category or "&ndash;"|safe }}</span></div>
+    <div class="fact"><span class="fact-label">Reproducibility</span><span class="fact-value">{{ bug.reproducibility or "&ndash;"|safe }}</span></div>
+  </div>
+
+  <div class="bug-body">
+    {% if bug.area or bug.regression_text or bug.environment %}
+    <dl class="details">
+      {% if bug.area %}<div><dt>Affected area</dt><dd dir="{{ bug.area|textdir }}">{{ bug.area|nl2br }}</dd></div>{% endif %}
+      {% if bug.regression_text %}<div><dt>Regression</dt><dd>{{ bug.regression_text }}</dd></div>{% endif %}
+      {% if bug.environment %}<div><dt>Environment</dt><dd dir="{{ bug.environment|textdir }}">{{ bug.environment|nl2br }}</dd></div>{% endif %}
+    </dl>
+    {% endif %}
+
+    {% if bug.description %}
+    <div class="sec">{{ section("Description") }}{{ text(bug.description) }}</div>
+    {% endif %}
+
+    {% if bug.preconditions %}
+    <div class="sec">{{ section("Preconditions") }}{{ text(bug.preconditions) }}</div>
+    {% endif %}
+
+    {% if bug.steps %}
+    <div class="sec">{{ section("Steps to Reproduce") }}
+      <ol class="steps">
+        {% for step in bug.steps %}
+        <li dir="{{ step|textdir }}"><span class="n">{{ loop.index }}</span><span class="t">{{ step|nl2br }}</span></li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endif %}
+
+    {% if bug.expected or bug.actual %}
+    <div class="sec results">
+      <div class="result expected">
+        <h4>Expected Result</h4>
+        {% if bug.expected %}{{ text(bug.expected) }}{% else %}<p class="muted">Not provided</p>{% endif %}
+      </div>
+      <div class="result actual">
+        <h4>Actual Result</h4>
+        {% if bug.actual %}{{ text(bug.actual) }}{% else %}<p class="muted">Not provided</p>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if bug.workaround %}
+    <div class="sec">{{ section("Workaround") }}{{ text(bug.workaround) }}</div>
+    {% endif %}
+
+    {% if bug.evidence %}
+    <div class="sec evidence-sec">{{ section("Evidence & Attachments") }}
+      <div class="evidence">
+        {% for ev in bug.evidence %}
+        {% if ev.type == "image" and ev.url %}
+        <figure class="ev ev-image">
+          <div class="frame"><img src="{{ ev.url }}" alt="{{ ev.caption or ev.name }}"></div>
+          <figcaption><span class="fig">Figure {{ ev.figure }}</span>{% if ev.caption %} <span dir="{{ ev.caption|textdir }}">{{ ev.caption }}</span>{% endif %}</figcaption>
+        </figure>
+        {% else %}
+        <div class="ev ev-file ev-{{ ev.type }}">
+          <div class="ev-line">
+            <span class="ev-tag">{{ {"image": "Image", "video": "Video", "log": "Log"}[ev.type] }}</span>
+            <span class="ev-text">
+              {% if ev.caption %}<strong dir="{{ ev.caption|textdir }}">{{ ev.caption }}</strong>{% endif %}
+              {% if ev.display_path %}
+                {% if ev.href %}<a href="{{ ev.href }}">{{ ev.name or ev.display_path }}</a>
+                {% else %}<code>{{ ev.name or ev.display_path }}</code>{% endif %}
+              {% endif %}
+              {% if ev.missing %}<em class="missing">file not found</em>{% elif ev.unreadable %}<em class="missing">image format can't be displayed</em>{% endif %}
+            </span>
+          </div>
+          {% if ev.text %}<pre class="log">{{ ev.text }}{% if ev.text_truncated %}
+… (truncated){% endif %}</pre>{% endif %}
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if bug.notes %}
+    <div class="sec notes">{{ section("Additional Notes") }}{{ text(bug.notes) }}</div>
+    {% endif %}
+  </div>
+</article>
+{% endmacro %}
