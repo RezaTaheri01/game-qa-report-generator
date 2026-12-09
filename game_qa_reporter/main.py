@@ -394,6 +394,9 @@ def create_app() -> Flask:
     return app
 
 
+# Vercel Flask entrypoint
+app = create_app()
+
 # --------------------------------------------------------------------------- CLI
 
 def load_json(path: str) -> dict:
