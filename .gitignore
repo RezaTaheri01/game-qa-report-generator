@@ -180,3 +180,5 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 *.zip
+game_qa_reporter/reports/_draft.json
+game_qa_reporter/reports/_prefs.json
