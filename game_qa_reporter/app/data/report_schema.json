@@ -3,70 +3,207 @@
   "description": "Single source of truth for fields, enums, themes and defaults. Read by the editor, the HTML/PDF template and the DOCX exporter.",
   "enums": {
     "severity": [
-      { "value": "Critical", "color": "#B91C1C", "help": "Crash, data loss or progression blocker" },
-      { "value": "High", "color": "#DC2626", "help": "Major feature broken, no reasonable workaround" },
-      { "value": "Medium", "color": "#EA580C", "help": "Feature impaired, a workaround exists" },
-      { "value": "Low", "color": "#64748B", "help": "Cosmetic or minor annoyance" }
+      {
+        "value": "Critical",
+        "color": "#B91C1C",
+        "help": "Crash, data loss or progression blocker"
+      },
+      {
+        "value": "High",
+        "color": "#DC2626",
+        "help": "Major feature broken, no reasonable workaround"
+      },
+      {
+        "value": "Medium",
+        "color": "#EA580C",
+        "help": "Feature impaired, a workaround exists"
+      },
+      {
+        "value": "Low",
+        "color": "#64748B",
+        "help": "Cosmetic or minor annoyance"
+      }
     ],
     "priority": [
-      { "value": "Urgent", "color": "#B91C1C", "help": "Fix before anything else" },
-      { "value": "High", "color": "#DC2626", "help": "Fix this milestone" },
-      { "value": "Normal", "color": "#1D4ED8", "help": "Schedule normally" },
-      { "value": "Low", "color": "#64748B", "help": "Fix when convenient" }
+      {
+        "value": "Urgent",
+        "color": "#B91C1C",
+        "help": "Fix before anything else"
+      },
+      {
+        "value": "High",
+        "color": "#DC2626",
+        "help": "Fix this milestone"
+      },
+      {
+        "value": "Normal",
+        "color": "#1D4ED8",
+        "help": "Schedule normally"
+      },
+      {
+        "value": "Low",
+        "color": "#64748B",
+        "help": "Fix when convenient"
+      }
     ],
     "category": [
-      { "value": "Crash / Freeze" },
-      { "value": "Gameplay" },
-      { "value": "UI / UX" },
-      { "value": "Graphics / Visual" },
-      { "value": "Audio" },
-      { "value": "Performance" },
-      { "value": "Network / Online" },
-      { "value": "Save / Data" },
-      { "value": "Controls / Input" },
-      { "value": "Localization" },
-      { "value": "Compatibility" },
-      { "value": "Other" }
+      {
+        "value": "Crash / Freeze"
+      },
+      {
+        "value": "Gameplay"
+      },
+      {
+        "value": "UI / UX"
+      },
+      {
+        "value": "Graphics / Visual"
+      },
+      {
+        "value": "Audio"
+      },
+      {
+        "value": "Performance"
+      },
+      {
+        "value": "Network / Online"
+      },
+      {
+        "value": "Save / Data"
+      },
+      {
+        "value": "Controls / Input"
+      },
+      {
+        "value": "Localization"
+      },
+      {
+        "value": "Compatibility"
+      },
+      {
+        "value": "Other"
+      }
     ],
     "reproducibility": [
-      { "value": "Always (10/10)" },
-      { "value": "Often (7/10)" },
-      { "value": "Sometimes (3/10)" },
-      { "value": "Rare (1/10)" },
-      { "value": "Once" }
+      {
+        "value": "Always (10/10)"
+      },
+      {
+        "value": "Often (7/10)"
+      },
+      {
+        "value": "Sometimes (3/10)"
+      },
+      {
+        "value": "Rare (1/10)"
+      },
+      {
+        "value": "Once"
+      }
     ],
     "regression": [
-      { "value": "Yes", "help": "Worked in an earlier build" },
-      { "value": "No", "help": "Never worked / new feature" },
-      { "value": "Not checked" }
+      {
+        "value": "Yes",
+        "help": "Worked in an earlier build"
+      },
+      {
+        "value": "No",
+        "help": "Never worked / new feature"
+      },
+      {
+        "value": "Not checked"
+      }
     ],
     "test_type": [
-      { "value": "Exploratory" },
-      { "value": "Smoke" },
-      { "value": "Regression" },
-      { "value": "Functional" },
-      { "value": "Compatibility" },
-      { "value": "Performance" },
-      { "value": "Localization" },
-      { "value": "Certification" }
+      {
+        "value": "Exploratory"
+      },
+      {
+        "value": "Smoke"
+      },
+      {
+        "value": "Regression"
+      },
+      {
+        "value": "Functional"
+      },
+      {
+        "value": "Compatibility"
+      },
+      {
+        "value": "Performance"
+      },
+      {
+        "value": "Localization"
+      },
+      {
+        "value": "Certification"
+      }
     ],
     "evidence_type": [
-      { "value": "image", "label": "Screenshot" },
-      { "value": "video", "label": "Video" },
-      { "value": "log", "label": "Log" }
+      {
+        "value": "image",
+        "label": "Screenshot"
+      },
+      {
+        "value": "video",
+        "label": "Video"
+      },
+      {
+        "value": "log",
+        "label": "Log"
+      }
     ]
   },
   "themes": {
-    "navy":    { "label": "Navy",    "dark": "#0B1F3A", "accent": "#1D4ED8", "soft": "#DBEAFE" },
-    "slate":   { "label": "Slate",   "dark": "#1E293B", "accent": "#475569", "soft": "#E2E8F0" },
-    "teal":    { "label": "Teal",    "dark": "#0F3D3E", "accent": "#0F766E", "soft": "#CCFBF1" },
-    "purple":  { "label": "Purple",  "dark": "#2E1065", "accent": "#6D28D9", "soft": "#EDE9FE" },
-    "crimson": { "label": "Crimson", "dark": "#3F0D12", "accent": "#BE123C", "soft": "#FFE4E6" },
-    "forest":  { "label": "Forest",  "dark": "#052E16", "accent": "#15803D", "soft": "#DCFCE7" }
+    "navy": {
+      "label": "Navy",
+      "dark": "#0B1F3A",
+      "accent": "#1D4ED8",
+      "soft": "#DBEAFE"
+    },
+    "slate": {
+      "label": "Slate",
+      "dark": "#1E293B",
+      "accent": "#475569",
+      "soft": "#E2E8F0"
+    },
+    "teal": {
+      "label": "Teal",
+      "dark": "#0F3D3E",
+      "accent": "#0F766E",
+      "soft": "#CCFBF1"
+    },
+    "purple": {
+      "label": "Purple",
+      "dark": "#2E1065",
+      "accent": "#6D28D9",
+      "soft": "#EDE9FE"
+    },
+    "crimson": {
+      "label": "Crimson",
+      "dark": "#3F0D12",
+      "accent": "#BE123C",
+      "soft": "#FFE4E6"
+    },
+    "forest": {
+      "label": "Forest",
+      "dark": "#052E16",
+      "accent": "#15803D",
+      "soft": "#DCFCE7"
+    }
   },
   "papers": {
-    "A4":     { "label": "A4 (210 x 297 mm)",      "width_mm": 210,   "height_mm": 297 },
-    "Letter": { "label": "Letter (8.5 x 11 in)",   "width_mm": 215.9, "height_mm": 279.4 }
+    "A4": {
+      "label": "A4 (210 x 297 mm)",
+      "width_mm": 210,
+      "height_mm": 297
+    },
+    "Letter": {
+      "label": "Letter (8.5 x 11 in)",
+      "width_mm": 215.9,
+      "height_mm": 279.4
+    }
   },
   "defaults": {
     "severity": "Medium",
@@ -80,7 +217,46 @@
     "confidential": "",
     "logo": ""
   },
-  "report_fields": ["report_id", "game_title", "studio", "build_version", "branch", "platform", "os", "hardware", "tester", "test_date", "test_type", "summary"],
-  "bug_fields": ["id", "title", "severity", "priority", "category", "area", "reproducibility", "regression", "last_good_build", "description", "preconditions", "environment", "steps", "expected", "actual", "workaround", "evidence", "notes"],
-  "required_bug_fields": ["title", "description", "steps", "expected", "actual"]
+  "report_fields": [
+    "report_id",
+    "game_title",
+    "studio",
+    "build_version",
+    "branch",
+    "platform",
+    "os",
+    "hardware",
+    "tester",
+    "test_date",
+    "test_type",
+    "summary"
+  ],
+  "bug_fields": [
+    "id",
+    "title",
+    "severity",
+    "priority",
+    "category",
+    "area",
+    "reproducibility",
+    "regression",
+    "last_good_build",
+    "description",
+    "preconditions",
+    "environment",
+    "element",
+    "steps",
+    "expected",
+    "actual",
+    "workaround",
+    "evidence",
+    "notes"
+  ],
+  "required_bug_fields": [
+    "title",
+    "description",
+    "steps",
+    "expected",
+    "actual"
+  ]
 }

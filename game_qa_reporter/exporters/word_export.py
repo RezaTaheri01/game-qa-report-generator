@@ -579,6 +579,9 @@ def bug_section(doc, b: dict) -> None:
     if b["preconditions"]:
         label(doc, "Preconditions")
         text_par(doc, b["preconditions"])
+    if b["element"]:
+        label(doc, "Element")
+        text_par(doc, b["element"])
     if b["steps"]:
         steps_block(doc, b["steps"])
     if b["expected"] or b["actual"]:

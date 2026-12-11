@@ -38,6 +38,10 @@
     <div class="sec">{{ section("Preconditions") }}{{ text(bug.preconditions) }}</div>
     {% endif %}
 
+    {% if bug.element %}
+    <div class="sec element-sec">{{ section("Element") }}{{ text(bug.element) }}</div>
+    {% endif %}
+
     {% if bug.steps %}
     <div class="sec">{{ section("Steps to Reproduce") }}
       <ol class="steps">

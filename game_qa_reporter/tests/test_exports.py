@@ -172,6 +172,21 @@ class ImageScenarios(unittest.TestCase):
 
 
 class ReportShapes(unittest.TestCase):
+
+    def test_optional_element_field_in_exports(self):
+        d = one_bug(element='AXButton "Sign In" at {512, 340, 120×44}')
+        normalized = normalize(d)
+        self.assertEqual(normalized["bugs"][0]["element"], 'AXButton "Sign In" at {512, 340, 120×44}')
+        html = render_html(d, mode="pdf")
+        self.assertIn("Element", html)
+        self.assertIn("AXButton", html)
+        self.assertIn("Sign In", html)
+        doc = Document(io.BytesIO(build_docx(d)))
+        body = "\\n".join(p.text for p in doc.paragraphs)
+        tables = "\\n".join(c.text for table in doc.tables for row in table.rows for c in row.cells)
+        self.assertIn("ELEMENT", body + tables)
+        self.assertIn('AXButton "Sign In" at {512, 340, 120×44}', body + tables)
+
     def test_one_bug_has_no_overview(self):
         html = render_html(one_bug())
         self.assertNotIn("Issues at a Glance", html)

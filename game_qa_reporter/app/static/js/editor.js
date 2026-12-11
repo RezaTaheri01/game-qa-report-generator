@@ -638,6 +638,11 @@
 
       panel("Steps to reproduce", null, stepsEditor(bug)),
 
+      panel("Element (optional)", "UI element identified through Accessibility (AX) or OCR",
+        field({ label: "Element", obj: bug, key: "element", rows: 2, wide: true, optional: true,
+          ph: 'AXButton "Sign In" at {512, 340, 120×44} — or OCR: "Sign In" if AX is unavailable.',
+          hint: "Include the accessibility role, visible label and screen frame when available. If AX cannot identify it, enter the OCR-detected text." })),
+
       panel("Result", null, h("div", { class: "results" },
         h("div", { class: "result-box expected" }, field({ label: "Expected result", obj: bug, key: "expected", rows: 3, required: true, ph: "What should happen." })),
         h("div", { class: "result-box actual" }, field({ label: "Actual result", obj: bug, key: "actual", rows: 3, required: true, ph: "What happens instead." })))),
